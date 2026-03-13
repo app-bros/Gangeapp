@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#ec4899">
+  <title>Lær gangetabellen</title>
+  <link rel="manifest" href="manifest.json">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.4s ease-out forwards;
+    }
+    
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-10px); }
+      40% { transform: translateX(10px); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
+    }
+    .animate-shake {
+      animation: shake 0.4s ease-in-out;
+    }
+
+    @keyframes pop {
+      0% { transform: scale(0.9); opacity: 0.8; }
+      50% { transform: scale(1.1); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: pop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    @keyframes flyUp {
+      0% { opacity: 0; transform: translateY(20px) scale(0.8); }
+      20% { opacity: 1; transform: translateY(-10px) scale(1.1); }
+      80% { opacity: 1; transform: translateY(-30px) scale(1); }
+      100% { opacity: 0; transform: translateY(-50px) scale(0.9); }
+    }
+    .animate-fly-up {
+      animation: flyUp 1s ease-in-out forwards;
+    }
+
+    @keyframes flyUpSlow {
+      0% { opacity: 0; transform: translateY(50px) scale(0.5); }
+      20% { opacity: 1; transform: translateY(0) scale(1.2); }
+      80% { opacity: 1; transform: translateY(-10px) scale(1); }
+      100% { opacity: 0; transform: translateY(-30px) scale(0.8); }
+    }
+    .animate-fly-up-slow {
+      animation: flyUpSlow 2.5s ease-in-out forwards;
+    }
+    
+    @keyframes pulseFast {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.05); opacity: 0.8; }
+    }
+    .animate-pulse-fast {
+      animation: pulseFast 0.5s infinite;
+    }
+
+    @keyframes gradientMove {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    .bg-animated-gradient {
+      background-size: 200% 200%;
+      animation: gradientMove 15s ease infinite;
+    }
+    
+    /* Utility for lucide icons filling */
+    .fill-yellow-400 { fill: #facc15; }
+    .fill-orange-400 { fill: #fb923c; }
+  </style>
+</head>
+<body class="font-sans antialiased">
+
+  <div class="min-h-screen w-full bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-500 bg-animated-gradient flex items-center justify-center p-4 sm:p-8 selection:bg-white/30 touch-manipulation">
+    
+    <div class="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none">
+      <div class="absolute top-[-10%] left-[-10%] w-96 h-96 bg-blue-400 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-pulse"></div>
+      <div class="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-pink-400 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-pulse" style="animation-delay: 2s;"></div>
+    </div>
+
+    <div id="app-root" class="w-full max-w-md h-[800px] max-h-[90vh] bg-white/10 backdrop-blur-2xl border border-white/30 rounded-[2.5rem] shadow-[0_8px_32px_0_rgba(31,38,135,0.37)] overflow-hidden relative flex flex-col">
+      </div>
+  </div>
+
+  <script>
+    const App = {
+      state: {
+        gameState: 'menu',
+        selectedTable: null,
+        questions: [],
+        currentQIndex: 0,
+        score: 0,
+        selectedAnswer: null,
+        isAnimating: false,
+        medals: parseInt(localStorage.getItem('gangeMedals') || '0'),
+        bestTimes: JSON.parse(localStorage.getItem('gangeBestTimes') || '{}'),
+        difficulty: 'easy',
+        useTimer: false,
+        timeElapsed: 0,
+        motivationText: null,
+        streak: 0
+      },
+
+      motivators: ["Fantastisk!", "Superbra!", "Wow!", "Riktig!", "Glimrende!", "Perfekt!"],
+
+      init() {
+        this.render();
+
+        // Start global timer
+        setInterval(() => {
+          if (this.state.gameState === 'playing' && this.state.useTimer && !this.state.isAnimating) {
+            this.state.timeElapsed++;
+            const timerText = document.getElementById('timer-text');
+            if (timerText) timerText.innerText = this.formatTime(this.state.timeElapsed);
+          }
+        }, 1000);
+      },
+
+      saveData() {
+        localStorage.setItem('gangeMedals', this.state.medals.toString());
+        localStorage.setItem('gangeBestTimes', JSON.stringify(this.state.bestTimes));
+      },
+
+      formatTime(seconds) {
+        const m = Math.floor(seconds / 60);
+        const s = seconds % 60;
+        return `${m}:${s < 10 ? '0' : ''}${s}`;
+      },
+
+      setDifficulty(level) {
+        this.state.difficulty = level;
+        this.render();
+      },
+
+      toggleTimer() {
+        this.state.useTimer = !this.state.useTimer;
+        this.render();
+      },
+
+      goHome() {
+        this.state.gameState = 'menu';
+        this.render();
+      },
+
+      generateQuestions(table) {
+        const newQuestions = [];
+        const numOptions = this.state.difficulty === 'easy' ? 3 : this.state.difficulty === 'medium' ? 4 : 6;
+
+        for (let i = 1; i <= 10; i++) {
+          const correctAnswer = table * i;
+          const options = [correctAnswer];
+          
+          while (options.length < numOptions) {
+            const wrongMultiplier = Math.floor(Math.random() * 12) + 1;
+            const wrongAnswer = table * wrongMultiplier;
+            
+            if (wrongAnswer !== correctAnswer && !options.includes(wrongAnswer)) {
+              options.push(wrongAnswer);
+            } else {
+              const randomOffset = (Math.floor(Math.random() * 5) + 1) * (Math.random() > 0.5 ? 1 : -1);
+              const randomClose = correctAnswer + randomOffset;
+              if (randomClose > 0 && !options.includes(randomClose)) {
+                options.push(randomClose);
+              }
+            }
+          }
+          newQuestions.push({
+            num1: table,
+            num2: i,
+            correctAnswer,
+            options: options.sort(() => Math.random() - 0.5)
+          });
+        }
+        return newQuestions.sort(() => Math.random() - 0.5);
+      },
+
+      startGame(table) {
+        this.state.selectedTable = table;
+        this.state.questions = this.generateQuestions(table);
+        this.state.currentQIndex = 0;
+        this.state.score = 0;
+        this.state.selectedAnswer = null;
+        this.state.timeElapsed = 0;
+        this.state.streak = 0;
+        this.state.motivationText = null;
+        this.state.gameState = 'playing';
+        this.render();
+      },
+
+      handleAnswer(option) {
+        if (this.state.isAnimating) return;
+        
+        this.state.selectedAnswer = option;
+        this.state.isAnimating = true;
+        
+        const currentQ = this.state.questions[this.state.currentQIndex];
+        const isCorrect = option === currentQ.correctAnswer;
+        
+        // Håndter DOM direkte for animasjoner uten å rendre hele skjermen på nytt
+        const buttons = document.querySelectorAll('.answer-btn');
+        buttons.forEach(btn => {
+          btn.disabled = true;
+          const val = parseInt(btn.getAttribute('data-val'));
+          
+          if (val === currentQ.correctAnswer) {
+            if (isCorrect) {
+              btn.className = "answer-btn relative h-20 rounded-2xl border-2 backdrop-blur-md shadow-lg text-3xl font-bold transition-all duration-300 ease-out active:scale-95 disabled:cursor-not-allowed flex items-center justify-center bg-green-500/80 border-green-400 text-white shadow-[0_0_20px_rgba(34,197,94,0.6)] animate-pop";
+              btn.innerHTML += `<i data-lucide="check" class="absolute right-6 text-white" style="width: 32px; height: 32px;"></i>`;
+            } else {
+              btn.className = "answer-btn relative h-20 rounded-2xl border-2 backdrop-blur-md shadow-lg text-3xl font-bold transition-all duration-300 ease-out active:scale-95 disabled:cursor-not-allowed flex items-center justify-center bg-green-500/40 border-green-400/50 text-white";
+            }
+          } else if (val === option && !isCorrect) {
+            btn.className = "answer-btn relative h-20 rounded-2xl border-2 backdrop-blur-md shadow-lg text-3xl font-bold transition-all duration-300 ease-out active:scale-95 disabled:cursor-not-allowed flex items-center justify-center bg-red-500/80 border-red-400 text-white animate-shake";
+            btn.innerHTML += `<i data-lucide="x" class="absolute right-6 text-white" style="width: 32px; height: 32px;"></i>`;
+          } else {
+            btn.className = "answer-btn relative h-20 rounded-2xl border-2 backdrop-blur-md shadow-lg text-3xl font-bold transition-all duration-300 ease-out active:scale-95 disabled:cursor-not-allowed flex items-center justify-center bg-white/10 border-white/10 text-white/50 opacity-50";
+          }
+        });
+        
+        lucide.createIcons();
+
+        if (isCorrect) {
+          this.state.score++;
+          this.state.streak++;
+          this.state.motivationText = this.motivators[Math.floor(Math.random() * this.motivators.length)];
+          
+          // Injiser motiverende tekst direkte
+          const gameContainer = document.getElementById('game-container');
+          const motDiv = document.createElement('div');
+          motDiv.className = "absolute inset-0 flex items-center justify-center pointer-events-none z-50";
+          motDiv.innerHTML = `<span class="text-5xl md:text-6xl font-black text-yellow-300 drop-shadow-[0_5px_15px_rgba(0,0,0,0.5)] animate-fly-up rotate-[-10deg]">${this.state.motivationText}</span>`;
+          gameContainer.appendChild(motDiv);
+        } else {
+          this.state.streak = 0;
+          this.state.motivationText = null;
+        }
+
+        setTimeout(() => {
+          if (this.state.currentQIndex < 9) {
+            this.state.currentQIndex++;
+            this.state.selectedAnswer = null;
+            this.state.isAnimating = false;
+            this.state.motivationText = null;
+            this.render();
+          } else {
+            this.finishGame(isCorrect);
+          }
+        }, 1000);
+      },
+
+      finishGame(lastWasCorrect) {
+        const finalScore = this.state.score;
+        if (finalScore === 10) {
+          this.state.medals++;
+        }
+        
+        if (this.state.useTimer && finalScore === 10) {
+          const currentBest = this.state.bestTimes[this.state.selectedTable];
+          if (!currentBest || this.state.timeElapsed < currentBest) {
+            this.state.bestTimes[this.state.selectedTable] = this.state.timeElapsed;
+          }
+        }
+
+        this.saveData();
+        this.state.gameState = 'result';
+        this.state.isAnimating = false;
+        this.render();
+      },
+
+      renderMenu() {
+        let tableButtons = '';
+        for (let num = 1; num <= 10; num++) {
+          const hasBestTime = this.state.useTimer && this.state.bestTimes[num];
+          tableButtons += `
+            <button onclick="App.startGame(${num})" class="group relative h-16 bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/40 rounded-2xl shadow-lg transition-all duration-300 ease-out active:scale-90 hover:-translate-y-1 overflow-hidden flex flex-col items-center justify-center">
+              <div class="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
+              <span class="text-2xl font-bold text-white drop-shadow-sm">${num}</span>
+              ${hasBestTime ? `<span class="text-[10px] text-yellow-300 font-bold flex items-center gap-0.5 absolute bottom-1"><i data-lucide="clock" style="width: 10px; height: 10px;"></i> ${this.formatTime(this.state.bestTimes[num])}</span>` : ''}
+            </button>
+          `;
+        }
+
+        return `
+          <div class="flex flex-col items-center justify-center h-full space-y-6 animate-fade-in w-full p-4 relative">
+            <div class="absolute top-4 right-4 flex items-center gap-2 bg-yellow-400/20 border border-yellow-400/50 px-4 py-2 rounded-full backdrop-blur-md shadow-lg animate-fade-in">
+              <i data-lucide="trophy" class="text-yellow-400 fill-yellow-400 drop-shadow-md" style="width: 24px; height: 24px;"></i>
+              <span class="text-white font-black text-xl">${this.state.medals}</span>
+            </div>
+
+            <div class="text-center space-y-2 mt-8">
+              <h1 class="text-4xl md:text-5xl font-extrabold text-white drop-shadow-md tracking-tight">Lær gangetabellen</h1>
+              <p class="text-white/80 text-lg font-medium">Velg hvilken tabell du vil øve på</p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-4 w-full max-w-sm bg-black/10 p-4 rounded-2xl backdrop-blur-sm border border-white/10">
+              <div class="flex-1 space-y-2">
+                <label class="text-white/80 text-sm font-semibold flex items-center gap-1"><i data-lucide="settings" style="width: 14px; height: 14px;"></i> Vanskelighet</label>
+                <div class="flex bg-white/10 rounded-lg p-1">
+                  <button onclick="App.setDifficulty('easy')" class="flex-1 py-1.5 text-sm font-bold rounded-md transition-all ${this.state.difficulty === 'easy' ? 'bg-white text-indigo-600 shadow-sm' : 'text-white/70 hover:text-white'}">Lett</button>
+                  <button onclick="App.setDifficulty('medium')" class="flex-1 py-1.5 text-sm font-bold rounded-md transition-all ${this.state.difficulty === 'medium' ? 'bg-white text-indigo-600 shadow-sm' : 'text-white/70 hover:text-white'}">Middels</button>
+                  <button onclick="App.setDifficulty('hard')" class="flex-1 py-1.5 text-sm font-bold rounded-md transition-all ${this.state.difficulty === 'hard' ? 'bg-white text-indigo-600 shadow-sm' : 'text-white/70 hover:text-white'}">Vanskelig</button>
+                </div>
+              </div>
+              <div class="flex flex-col items-center justify-center space-y-2">
+                 <label class="text-white/80 text-sm font-semibold flex items-center gap-1"><i data-lucide="clock" style="width: 14px; height: 14px;"></i> Tidtaking</label>
+                 <button onclick="App.toggleTimer()" class="relative inline-flex h-8 w-14 items-center rounded-full transition-colors ${this.state.useTimer ? 'bg-green-400' : 'bg-white/20'}">
+                   <span class="inline-block h-6 w-6 transform rounded-full bg-white transition-transform shadow-md ${this.state.useTimer ? 'translate-x-7' : 'translate-x-1'}"></span>
+                 </button>
+              </div>
+            </div>
+            
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 w-full max-w-sm">
+              ${tableButtons}
+            </div>
+          </div>
+        `;
+      },
+
+      renderGame() {
+        const currentQ = this.state.questions[this.state.currentQIndex];
+        const progressPercent = (this.state.currentQIndex / 10) * 100;
+        const gridCols = this.state.difficulty === 'easy' ? 'grid-cols-1' : 'grid-cols-2';
+
+        let optionsHtml = '';
+        currentQ.options.forEach(option => {
+          optionsHtml += `
+            <button onclick="App.handleAnswer(${option})" data-val="${option}" class="answer-btn relative h-20 rounded-2xl border-2 backdrop-blur-md shadow-lg text-3xl font-bold transition-all duration-300 ease-out active:scale-95 flex items-center justify-center bg-white/20 hover:bg-white/30 border-white/40 text-white">
+              ${option}
+            </button>
+          `;
+        });
+
+        return `
+          <div id="game-container" class="flex flex-col h-full w-full p-6 animate-fade-in relative z-10">
+            <div class="flex justify-between items-center mb-6">
+              <button onclick="App.goHome()" class="p-2 bg-white/20 hover:bg-white/30 backdrop-blur-md rounded-full text-white transition-all active:scale-90">
+                <i data-lucide="arrow-left" style="width: 24px; height: 24px;"></i>
+              </button>
+
+              ${this.state.useTimer ? `
+                <div class="flex items-center gap-2 font-mono text-white/90 font-bold bg-white/10 px-4 py-1.5 rounded-full border border-white/20 backdrop-blur-md shadow-inner">
+                  <i data-lucide="clock" style="width: 18px; height: 18px;"></i>
+                  <span id="timer-text">${this.formatTime(this.state.timeElapsed)}</span>
+                </div>
+              ` : ''}
+
+              <div class="flex gap-2">
+                ${this.state.streak > 2 ? `
+                  <div class="flex items-center gap-1 text-orange-400 font-bold bg-white/10 px-3 py-1.5 rounded-full border border-orange-400/30 backdrop-blur-md shadow-inner animate-pulse-fast">
+                    <i data-lucide="flame" class="fill-orange-400" style="width: 18px; height: 18px;"></i> ${this.state.streak}
+                  </div>
+                ` : ''}
+                <div class="text-white/90 font-bold bg-white/10 px-4 py-1.5 rounded-full border border-white/20 backdrop-blur-md shadow-inner">
+                  ${this.state.currentQIndex + 1} / 10
+                </div>
+              </div>
+            </div>
+
+            <div class="w-full bg-black/20 rounded-full h-2.5 mb-6 overflow-hidden backdrop-blur-sm shadow-inner border border-white/10">
+              <div class="bg-gradient-to-r from-green-400 to-emerald-300 h-2.5 rounded-full transition-all duration-500 ease-out" style="width: ${progressPercent}%"></div>
+            </div>
+
+            <div class="flex-1 flex flex-col items-center justify-center mb-8">
+              <div class="text-7xl md:text-8xl font-black text-white drop-shadow-xl tracking-tighter mb-4 animate-pop">
+                ${currentQ.num1} <span class="text-pink-300 mx-2">×</span> ${currentQ.num2}
+              </div>
+              <div class="text-2xl text-white/60 font-medium">Hva blir svaret?</div>
+            </div>
+
+            <div class="grid ${gridCols} gap-4 mt-auto">
+              ${optionsHtml}
+            </div>
+          </div>
+        `;
+      },
+
+      renderResult() {
+        let message = "";
+        let color = "";
+        if (this.state.score === 10) { message = "Perfekt!"; color = "text-yellow-300"; }
+        else if (this.state.score >= 8) { message = "Kjempebra!"; color = "text-green-300"; }
+        else if (this.state.score >= 5) { message = "Godt jobba!"; color = "text-blue-300"; }
+        else { message = "Øvelse gjør mester!"; color = "text-pink-300"; }
+
+        const isNewRecord = this.state.useTimer && this.state.score === 10 && this.state.bestTimes[this.state.selectedTable] === this.state.timeElapsed;
+
+        return `
+          <div class="flex flex-col items-center justify-center h-full p-8 animate-fade-in text-center z-10">
+            ${this.state.score === 10 ? `
+              <div class="absolute top-10 flex flex-col items-center animate-fly-up-slow">
+                <i data-lucide="trophy" class="text-yellow-400 fill-yellow-400 drop-shadow-[0_0_20px_rgba(250,204,21,0.8)]" style="width: 64px; height: 64px;"></i>
+                <span class="text-yellow-400 font-bold text-lg mt-2">+1 Medalje!</span>
+              </div>
+            ` : ''}
+
+            <div class="relative mb-6 mt-8 animate-pop">
+              <i data-lucide="award" class="${color} drop-shadow-[0_0_30px_rgba(255,255,255,0.4)]" style="width: 100px; height: 100px;"></i>
+              <div class="absolute -bottom-2 -right-2 bg-white text-indigo-600 font-bold rounded-full h-10 w-10 flex items-center justify-center shadow-lg border-2 border-indigo-200">
+                ${this.state.selectedTable}
+              </div>
+            </div>
+
+            <h2 class="text-4xl font-extrabold mb-2 ${color} drop-shadow-md">${message}</h2>
+            
+            <div class="flex flex-col gap-2 mb-8 items-center w-full">
+              <p class="text-xl text-white/90 font-medium bg-black/20 px-6 py-2 rounded-2xl backdrop-blur-md border border-white/10 w-full max-w-xs">
+                Riktige: <span class="font-bold text-white float-right">${this.state.score} av 10</span>
+              </p>
+              
+              ${this.state.useTimer ? `
+                <div class="text-xl font-medium px-6 py-2 rounded-2xl backdrop-blur-md border w-full max-w-xs ${isNewRecord ? 'bg-yellow-400/30 border-yellow-400/50 text-yellow-100' : 'bg-black/20 border-white/10 text-white/90'}">
+                  Tid brukt: <span class="font-mono font-bold float-right">${this.formatTime(this.state.timeElapsed)}</span>
+                  ${isNewRecord ? `<div class="text-yellow-300 text-sm font-bold mt-1 animate-pulse"><i data-lucide="zap" style="width: 14px; height: 14px; display: inline; margin-right: 4px;"></i>Ny Rekord!</div>` : ''}
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="flex flex-col gap-4 w-full max-w-xs mt-auto">
+              <button onclick="App.startGame(${this.state.selectedTable})" class="flex items-center justify-center gap-3 bg-white text-indigo-600 font-bold text-xl py-4 px-6 rounded-2xl shadow-xl hover:shadow-2xl hover:-translate-y-1 active:scale-95 transition-all">
+                <i data-lucide="rotate-ccw" style="width: 24px; height: 24px;"></i> Prøv igjen
+              </button>
+              
+              <button onclick="App.goHome()" class="flex items-center justify-center gap-3 bg-white/20 border border-white/40 text-white backdrop-blur-md font-bold text-xl py-4 px-6 rounded-2xl shadow-lg hover:bg-white/30 hover:-translate-y-1 active:scale-95 transition-all">
+                <i data-lucide="home" style="width: 24px; height: 24px;"></i> Velg ny tabell
+              </button>
+            </div>
+          </div>
+        `;
+      },
+
+      render() {
+        const root = document.getElementById('app-root');
+        if (this.state.gameState === 'menu') root.innerHTML = this.renderMenu();
+        else if (this.state.gameState === 'playing') root.innerHTML = this.renderGame();
+        else if (this.state.gameState === 'result') root.innerHTML = this.renderResult();
+        
+        // Initialiser ikoner hver gang DOM oppdateres
+        lucide.createIcons();
+      }
+    };
+
+    // Eksponer til window for inline onclick håndtering, og start appen
+    window.App = App;
+    window.onload = () => App.init();
+
+    // Registrer Service Worker for PWA
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+          .then(registration => {
+            console.log('ServiceWorker registrert med suksess: ', registration.scope);
+          })
+          .catch(err => {
+            console.log('ServiceWorker feilet: ', err);
+          });
+      });
+    }
+  </script>
+</body>
+</html>
